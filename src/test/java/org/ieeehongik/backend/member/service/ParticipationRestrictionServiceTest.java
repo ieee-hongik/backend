@@ -5,7 +5,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDateTime;
+import org.ieeehongik.backend.global.exception.BusinessException;
 import org.ieeehongik.backend.member.domain.ParticipationScope;
+import org.ieeehongik.backend.member.exception.MemberErrorCode;
 import org.ieeehongik.backend.member.repository.ParticipationRestrictionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -48,16 +50,15 @@ class ParticipationRestrictionServiceTest {
         .thenReturn(true);
 
     // when
-    // TODO(#6): 공통 예외 처리 병합 후 BusinessException 검증으로 변경
-    IllegalStateException exception =
+    BusinessException exception =
         assertThrows(
-            IllegalStateException.class,
+            BusinessException.class,
             () ->
                 participationRestrictionService.requireParticipationAllowed(
                     ACCOUNT_ID, ParticipationScope.STUDY));
 
     // then
-    assertEquals("해당 활동에 참여 제한이 적용 중입니다.", exception.getMessage());
+    assertEquals(MemberErrorCode.PARTICIPATION_RESTRICTED, exception.getErrorCode());
   }
 
   @Test

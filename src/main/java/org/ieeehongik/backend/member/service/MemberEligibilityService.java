@@ -1,8 +1,10 @@
 package org.ieeehongik.backend.member.service;
 
 import lombok.RequiredArgsConstructor;
+import org.ieeehongik.backend.global.exception.BusinessException;
 import org.ieeehongik.backend.member.domain.MembershipStatus;
 import org.ieeehongik.backend.member.domain.Semester;
+import org.ieeehongik.backend.member.exception.MemberErrorCode;
 import org.ieeehongik.backend.member.repository.SemesterConfigRepository;
 import org.ieeehongik.backend.member.repository.SemesterMembershipRepository;
 import org.springframework.stereotype.Service;
@@ -21,9 +23,8 @@ public class MemberEligibilityService {
     Semester currentSemester =
         semesterConfigRepository
             .findById(1L)
-            // TODO(#6): 공통 API 응답 및 전역 예외 처리 구현 PR 병합 후
-            // BusinessException(MemberErrorCode.CURRENT_SEMESTER_NOT_CONFIGURED)으로 교체
-            .orElseThrow(() -> new IllegalStateException("현재 학기 설정이 없습니다."))
+            .orElseThrow(
+                () -> new BusinessException(MemberErrorCode.CURRENT_SEMESTER_NOT_CONFIGURED))
             .getCurrentSemester();
 
     boolean isApproved =
@@ -31,9 +32,7 @@ public class MemberEligibilityService {
             accountId, currentSemester.getId(), MembershipStatus.APPROVED);
 
     if (!isApproved) {
-      // TODO(#6): 공통 API 응답 및 전역 예외 처리 구현 PR 병합 후
-      // BusinessException(MemberErrorCode.MEMBERSHIP_REQUIRED)으로 교체
-      throw new IllegalStateException("현재 학기에 승인된 학회원이 아닙니다.");
+      throw new BusinessException(MemberErrorCode.MEMBERSHIP_REQUIRED);
     }
   }
 }

@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.util.Optional;
+import org.ieeehongik.backend.global.exception.BusinessException;
 import org.ieeehongik.backend.member.domain.MembershipStatus;
 import org.ieeehongik.backend.member.domain.Semester;
 import org.ieeehongik.backend.member.domain.SemesterConfig;
+import org.ieeehongik.backend.member.exception.MemberErrorCode;
 import org.ieeehongik.backend.member.repository.SemesterConfigRepository;
 import org.ieeehongik.backend.member.repository.SemesterMembershipRepository;
 import org.junit.jupiter.api.DisplayName;
@@ -57,14 +59,13 @@ class MemberEligibilityServiceTest {
         .thenReturn(false);
 
     // when
-    // TODO(#6): 공통 예외 처리 병합 후 BusinessException 검증으로 변경
-    IllegalStateException exception =
+    BusinessException exception =
         assertThrows(
-            IllegalStateException.class,
+            BusinessException.class,
             () -> memberEligibilityService.requireCurrentSemesterMember(ACCOUNT_ID));
 
     // then
-    assertEquals("현재 학기에 승인된 학회원이 아닙니다.", exception.getMessage());
+    assertEquals(MemberErrorCode.MEMBERSHIP_REQUIRED, exception.getErrorCode());
   }
 
   @Test
@@ -74,14 +75,13 @@ class MemberEligibilityServiceTest {
     when(semesterConfigRepository.findById(1L)).thenReturn(Optional.empty());
 
     // when
-    // TODO(#6): 공통 예외 처리 병합 후 BusinessException 검증으로 변경
-    IllegalStateException exception =
+    BusinessException exception =
         assertThrows(
-            IllegalStateException.class,
+            BusinessException.class,
             () -> memberEligibilityService.requireCurrentSemesterMember(ACCOUNT_ID));
 
     // then
-    assertEquals("현재 학기 설정이 없습니다.", exception.getMessage());
+    assertEquals(MemberErrorCode.CURRENT_SEMESTER_NOT_CONFIGURED, exception.getErrorCode());
 
     verifyNoInteractions(semesterMembershipRepository);
   }
