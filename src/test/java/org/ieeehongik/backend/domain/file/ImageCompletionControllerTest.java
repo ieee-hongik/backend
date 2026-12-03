@@ -8,6 +8,7 @@ import org.ieeehongik.backend.domain.file.controller.ImageUploadController;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadCompleteResponse;
 import org.ieeehongik.backend.domain.file.service.ImageCompletionService;
 import org.ieeehongik.backend.domain.file.service.ImageUploadService;
+import org.ieeehongik.backend.global.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -21,6 +22,7 @@ class ImageCompletionControllerTest {
     var mvc =
         MockMvcBuilders.standaloneSetup(
                 new ImageUploadController(mock(ImageUploadService.class), service))
+            .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     String json = "{\"objectKey\":\"" + KEY + "\"}";
     mvc.perform(
@@ -53,6 +55,7 @@ class ImageCompletionControllerTest {
     var mvc =
         MockMvcBuilders.standaloneSetup(
                 new ImageUploadController(mock(ImageUploadService.class), service))
+            .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     mvc.perform(
             post("/api/v1/files/images/complete")
@@ -65,7 +68,7 @@ class ImageCompletionControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"objectKey\":\"" + KEY + "\"}"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.status").value("READY"))
+        .andExpect(jsonPath("$.data.status").value("READY"))
         .andExpect(header().string("Cache-Control", "no-store"));
     verify(service).complete(KEY, "alice");
   }
@@ -76,6 +79,7 @@ class ImageCompletionControllerTest {
     var mvc =
         MockMvcBuilders.standaloneSetup(
                 new ImageUploadController(mock(ImageUploadService.class), service))
+            .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     mvc.perform(
             post("/api/v1/files/images/complete")

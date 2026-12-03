@@ -6,17 +6,18 @@ import org.ieeehongik.backend.domain.file.dto.ImageUploadCompleteRequest;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadCompleteResponse;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadUrlRequest;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadUrlResponse;
+import org.ieeehongik.backend.domain.file.exception.FileErrorCode;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.ieeehongik.backend.domain.file.service.ImageCompletionService;
 import org.ieeehongik.backend.domain.file.service.ImageUploadService;
+import org.ieeehongik.backend.global.response.ApiResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/files/images")
@@ -32,31 +33,31 @@ public class ImageUploadController {
   }
 
   @PostMapping("/upload-url")
-  public ResponseEntity<ImageUploadUrlResponse> createUploadUrl(
+  public ResponseEntity<ApiResponse<ImageUploadUrlResponse>> createUploadUrl(
       HttpServletRequest servletRequest, @Valid @RequestBody ImageUploadUrlRequest request) {
     String userName = requireUploadUser(servletRequest);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(service.createUploadUrl(request, userName));
+        .body(ApiResponse.success(service.createUploadUrl(request, userName)));
   }
 
   @PostMapping("/complete")
-  public ResponseEntity<ImageUploadCompleteResponse> completeUpload(
+  public ResponseEntity<ApiResponse<ImageUploadCompleteResponse>> completeUpload(
       HttpServletRequest servletRequest, @Valid @RequestBody ImageUploadCompleteRequest request) {
     String userName = requireUploadUser(servletRequest);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
-        .body(completionService.complete(request.objectKey(), userName));
+        .body(ApiResponse.success(completionService.complete(request.objectKey(), userName)));
   }
 
   private String requireUploadUser(HttpServletRequest request) {
     if (request.getUserPrincipal() == null
         || request.getUserPrincipal().getName() == null
         || request.getUserPrincipal().getName().isBlank()) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+      throw new FileException(FileErrorCode.AUTHENTICATION_REQUIRED);
     }
     if (!request.isUserInRole("ADMIN") && !request.isUserInRole("REPORTER")) {
-      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Image upload permission required");
+      throw new FileException(FileErrorCode.UPLOAD_FORBIDDEN);
     }
     return request.getUserPrincipal().getName();
   }

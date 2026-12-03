@@ -8,13 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Duration;
 import org.ieeehongik.backend.domain.file.controller.ImageUploadController;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadUrlRequest;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.ieeehongik.backend.domain.file.service.ImageCompletionService;
 import org.ieeehongik.backend.domain.file.service.ImageUploadService;
 import org.ieeehongik.backend.global.config.S3Properties;
+import org.ieeehongik.backend.global.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -54,13 +55,13 @@ class ImageUploadTest {
       assertNotEquals("admin", first.requiredHeaders().get("x-amz-meta-upload-owner").getFirst());
       assertTrue(Duration.between(java.time.Instant.now(), first.expiresAt()).getSeconds() > 290);
       assertThrows(
-          ResponseStatusException.class,
+          FileException.class,
           () -> service.createUploadUrl(new ImageUploadUrlRequest("image/svg+xml", 100L), "admin"));
       assertThrows(
-          ResponseStatusException.class,
+          FileException.class,
           () -> service.createUploadUrl(new ImageUploadUrlRequest("image/png", 5242881L), "admin"));
       assertThrows(
-          ResponseStatusException.class,
+          FileException.class,
           () -> service.createUploadUrl(new ImageUploadUrlRequest("image/png", 0L), "admin"));
     }
   }
@@ -71,6 +72,7 @@ class ImageUploadTest {
     var mvc =
         MockMvcBuilders.standaloneSetup(
                 new ImageUploadController(service, mock(ImageCompletionService.class)))
+            .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     String json = "{\"contentType\":\"image/png\",\"size\":100}";
     mvc.perform(
@@ -93,6 +95,7 @@ class ImageUploadTest {
     var mvc =
         MockMvcBuilders.standaloneSetup(
                 new ImageUploadController(service, mock(ImageCompletionService.class)))
+            .setControllerAdvice(new GlobalExceptionHandler())
             .build();
     mvc.perform(
             post("/api/v1/files/images/upload-url")

@@ -11,8 +11,8 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 class ImageContentValidatorTest {
   private final ImageContentValidator validator = new ImageContentValidator();
@@ -51,26 +51,23 @@ class ImageContentValidatorTest {
   @Test
   void rejectsDisguisedCorruptEmptyAndOversizedFiles() throws Exception {
     assertThrows(
-        ResponseStatusException.class,
-        () -> validator.validateAndNormalize(image("png"), "image/jpeg"));
+        FileException.class, () -> validator.validateAndNormalize(image("png"), "image/jpeg"));
     assertThrows(
-        ResponseStatusException.class,
-        () -> validator.validateAndNormalize(new byte[0], "image/png"));
+        FileException.class, () -> validator.validateAndNormalize(new byte[0], "image/png"));
     assertThrows(
-        ResponseStatusException.class,
+        FileException.class,
         () -> validator.validateAndNormalize(new byte[] {1, 2, 3}, "image/png"));
     assertThrows(
-        ResponseStatusException.class,
+        FileException.class,
         () ->
             validator.validateAndNormalize("<svg/>".getBytes(StandardCharsets.UTF_8), "image/png"));
     assertThrows(
-        ResponseStatusException.class,
+        FileException.class,
         () ->
             validator.validateAndNormalize(
                 new byte[ImageContentValidator.MAX_UPLOAD_BYTES + 1], "image/png"));
     byte[] corrupt = Arrays.copyOf(image("png"), 40);
-    assertThrows(
-        ResponseStatusException.class, () -> validator.validateAndNormalize(corrupt, "image/png"));
+    assertThrows(FileException.class, () -> validator.validateAndNormalize(corrupt, "image/png"));
   }
 
   @Test
@@ -81,8 +78,7 @@ class ImageContentValidatorTest {
     crc.update(png, 12, 17);
     ByteBuffer.wrap(png, 29, 4).putInt((int) crc.getValue());
     var error =
-        assertThrows(
-            ResponseStatusException.class, () -> validator.validateAndNormalize(png, "image/png"));
-    assertEquals(422, error.getStatusCode().value());
+        assertThrows(FileException.class, () -> validator.validateAndNormalize(png, "image/png"));
+    assertEquals(422, error.getErrorCode().getStatus().value());
   }
 }

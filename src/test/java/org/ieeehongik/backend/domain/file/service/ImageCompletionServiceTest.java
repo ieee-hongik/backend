@@ -10,11 +10,11 @@ import java.io.ByteArrayOutputStream;
 import java.util.HashMap;
 import java.util.Map;
 import javax.imageio.ImageIO;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.ieeehongik.backend.global.config.S3Properties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.AbortableInputStream;
@@ -239,6 +239,6 @@ class ImageCompletionServiceTest {
 
   private void assertStatus(int code, Runnable action) {
     assertEquals(
-        code, assertThrows(ResponseStatusException.class, action::run).getStatusCode().value());
+        code, assertThrows(FileException.class, action::run).getErrorCode().getStatus().value());
   }
 }

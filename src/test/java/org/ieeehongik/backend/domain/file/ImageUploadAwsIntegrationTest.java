@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadUrlRequest;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.ieeehongik.backend.domain.file.service.ImageCompletionService;
 import org.ieeehongik.backend.domain.file.service.ImageContentValidator;
 import org.ieeehongik.backend.domain.file.service.ImageUploadService;
@@ -30,7 +31,6 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -86,6 +86,46 @@ class ImageUploadAwsIntegrationTest {
       assertTrue(pendingKey.matches("images/pending/[a-f0-9-]{36}\\.png"));
       readyKey = pendingKey.replace("images/pending/", "images/ready/");
 
+      var preflight =
+          http.send(
+              HttpRequest.newBuilder(URI.create(issued.uploadUrl()))
+                  .timeout(Duration.ofSeconds(30))
+                  .header("Origin", "http://localhost:5173")
+                  .header("Access-Control-Request-Method", "PUT")
+                  .header(
+                      "Access-Control-Request-Headers",
+                      String.join(",", issued.requiredHeaders().keySet()))
+                  .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                  .build(),
+              HttpResponse.BodyHandlers.discarding());
+      assertEquals(200, preflight.statusCode(), "S3 upload CORS preflight failed");
+      assertEquals(
+          "http://localhost:5173",
+          preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
+      String allowedHeaders =
+          preflight
+              .headers()
+              .firstValue("Access-Control-Allow-Headers")
+              .orElse("")
+              .toLowerCase(java.util.Locale.ROOT);
+      for (String header : issued.requiredHeaders().keySet()) {
+        assertTrue(
+            java.util.Arrays.stream(allowedHeaders.split(","))
+                .map(String::trim)
+                .anyMatch(value -> value.equalsIgnoreCase(header)),
+            "Missing CORS header permission: " + header);
+      }
+      var deniedPreflight =
+          http.send(
+              HttpRequest.newBuilder(URI.create(issued.uploadUrl()))
+                  .timeout(Duration.ofSeconds(30))
+                  .header("Origin", "https://untrusted.example")
+                  .header("Access-Control-Request-Method", "PUT")
+                  .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                  .build(),
+              HttpResponse.BodyHandlers.discarding());
+      assertEquals(
+          403, deniedPreflight.statusCode(), "S3 must reject an unconfigured frontend origin");
       var upload =
           HttpRequest.newBuilder(URI.create(issued.uploadUrl())).timeout(Duration.ofSeconds(30));
       issued
@@ -101,9 +141,9 @@ class ImageUploadAwsIntegrationTest {
 
       var denied =
           assertThrows(
-              ResponseStatusException.class,
+              FileException.class,
               () -> completionService.complete(issued.objectKey(), user + "-other"));
-      assertEquals(403, denied.getStatusCode().value());
+      assertEquals(403, denied.getErrorCode().getStatus().value());
 
       var completed = completionService.complete(pendingKey, user);
       assertEquals(readyKey, completed.objectKey());

@@ -10,9 +10,9 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
-import org.springframework.http.HttpStatus;
+import org.ieeehongik.backend.domain.file.exception.FileErrorCode;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class ImageContentValidator {
@@ -27,19 +27,19 @@ public class ImageContentValidator {
 
   public ValidatedImage validateAndNormalize(byte[] bytes, String declaredContentType) {
     if (bytes.length == 0 || bytes.length > MAX_UPLOAD_BYTES) {
-      throw invalid("Image exceeds allowed input size");
+      throw invalid();
     }
     try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
       var readers = ImageIO.getImageReaders(input);
       if (!readers.hasNext()) {
-        throw invalid("File is not a supported image");
+        throw invalid();
       }
       ImageReader reader = readers.next();
       try {
         reader.setInput(input, false, true);
         String actualContentType = FORMATS.get(reader.getFormatName().toUpperCase(Locale.ROOT));
         if (actualContentType == null || !actualContentType.equals(declaredContentType)) {
-          throw invalid("Image content does not match declared type");
+          throw invalid();
         }
         int width = reader.getWidth(0);
         int height = reader.getHeight(0);
@@ -48,14 +48,14 @@ public class ImageContentValidator {
             || width > MAX_DIMENSION
             || height > MAX_DIMENSION
             || (long) width * height > MAX_PIXELS) {
-          throw invalid("Image dimensions exceed allowed limits");
+          throw invalid();
         }
         if (reader.getNumImages(true) != 1) {
-          throw invalid("Animated or multi-frame images are not supported");
+          throw invalid();
         }
         BufferedImage decoded = reader.read(0);
         if (decoded == null) {
-          throw invalid("Image cannot be decoded");
+          throw invalid();
         }
         // Re-encode pixels only: uploaded metadata and trailing payload are not published.
         var normalized = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
@@ -69,7 +69,7 @@ public class ImageContentValidator {
         var output = new ByteArrayOutputStream();
         try {
           if (!ImageIO.write(normalized, "PNG", new LimitedOutputStream(output))) {
-            throw invalid("PNG encoder unavailable");
+            throw invalid();
           }
         } finally {
           normalized.flush();
@@ -79,12 +79,12 @@ public class ImageContentValidator {
         reader.dispose();
       }
     } catch (IOException | IllegalArgumentException | IndexOutOfBoundsException exception) {
-      throw invalid("Invalid or oversized image content");
+      throw invalid();
     }
   }
 
-  private static ResponseStatusException invalid(String message) {
-    return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, message);
+  private static FileException invalid() {
+    return new FileException(FileErrorCode.INVALID_IMAGE);
   }
 
   private static class LimitedOutputStream extends OutputStream {

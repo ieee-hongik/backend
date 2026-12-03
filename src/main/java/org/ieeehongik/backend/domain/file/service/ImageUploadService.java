@@ -7,11 +7,11 @@ import java.util.Map;
 import java.util.UUID;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadUrlRequest;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadUrlResponse;
+import org.ieeehongik.backend.domain.file.exception.FileErrorCode;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.ieeehongik.backend.global.config.S3Properties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -34,11 +34,10 @@ public class ImageUploadService {
   public ImageUploadUrlResponse createUploadUrl(ImageUploadUrlRequest request, String userName) {
     String extension = EXTENSIONS.get(request.contentType());
     if (extension == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported image content type");
+      throw new FileException(FileErrorCode.INVALID_UPLOAD_REQUEST);
     }
     if (request.size() == null || request.size() <= 0 || request.size() > 5 * 1024 * 1024) {
-      throw new ResponseStatusException(
-          HttpStatus.BAD_REQUEST, "Image size must be 1 to 5242880 bytes");
+      throw new FileException(FileErrorCode.INVALID_UPLOAD_REQUEST);
     }
     String objectKey = "images/pending/" + UUID.randomUUID() + "." + extension;
     var objectRequest =
@@ -74,8 +73,7 @@ public class ImageUploadService {
           Map.copyOf(headers),
           signed.expiration());
     } catch (SdkException exception) {
-      throw new ResponseStatusException(
-          HttpStatus.SERVICE_UNAVAILABLE, "Image upload signing unavailable");
+      throw new FileException(FileErrorCode.STORAGE_UNAVAILABLE);
     }
   }
 }

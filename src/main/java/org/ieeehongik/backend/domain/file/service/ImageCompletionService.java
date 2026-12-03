@@ -4,11 +4,11 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.ieeehongik.backend.domain.file.dto.ImageUploadCompleteResponse;
+import org.ieeehongik.backend.domain.file.exception.FileErrorCode;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 import org.ieeehongik.backend.global.config.S3Properties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -40,7 +40,7 @@ public class ImageCompletionService {
   public ImageUploadCompleteResponse complete(String objectKey, String userName) {
     var matcher = PENDING_KEY.matcher(objectKey == null ? "" : objectKey);
     if (!matcher.matches()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid pending image key");
+      throw new FileException(FileErrorCode.INVALID_UPLOAD_REQUEST);
     }
     String expectedType = CONTENT_TYPES.get(matcher.group(2));
     String readyKey = "images/ready/" + matcher.group(1) + ".png";
@@ -53,7 +53,7 @@ public class ImageCompletionService {
           || head.contentLength() != expectedSize
           || expectedSize < 1
           || expectedSize > ImageContentValidator.MAX_UPLOAD_BYTES) {
-        throw invalid("Uploaded image type or size does not match its signed declaration");
+        throw invalid();
       }
       if (head.eTag() == null || head.eTag().isBlank()) {
         throw unavailable();
@@ -70,12 +70,11 @@ public class ImageCompletionService {
           ImageUploadMetadata.requireOwner(stream.response().metadata(), userName);
           if (!head.metadata().equals(stream.response().metadata())
               || !expectedType.equals(stream.response().contentType())) {
-            throw new ResponseStatusException(
-                HttpStatus.CONFLICT, "Upload changed; retry completion");
+            throw new FileException(FileErrorCode.UPLOAD_CONFLICT);
           }
           bytes = stream.readNBytes(ImageContentValidator.MAX_UPLOAD_BYTES + 1);
           if (bytes.length != expectedSize) {
-            throw invalid("Uploaded image size does not match its signed declaration");
+            throw invalid();
           }
         } finally {
           stream.abort();
@@ -109,10 +108,10 @@ public class ImageCompletionService {
       return result(readyKey, image.bytes().length, image.width(), image.height());
     } catch (S3Exception exception) {
       if (exception.statusCode() == 404) {
-        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Uploaded image not found");
+        throw new FileException(FileErrorCode.IMAGE_NOT_FOUND);
       }
       if (exception.statusCode() == 409 || exception.statusCode() == 412) {
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "Upload changed; retry completion");
+        throw new FileException(FileErrorCode.UPLOAD_CONFLICT);
       }
       throw unavailable();
     } catch (SdkException | IOException exception) {
@@ -129,8 +128,7 @@ public class ImageCompletionService {
         || existing.contentLength() == null
         || existing.contentLength() < 1
         || existing.contentLength() > ImageContentValidator.MAX_READY_BYTES) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Existing image does not match this upload");
+      throw new FileException(FileErrorCode.UPLOAD_CONFLICT);
     }
     try {
       int width = Integer.parseInt(existing.metadata().get("width"));
@@ -140,7 +138,7 @@ public class ImageCompletionService {
       }
       return result(key, existing.contentLength(), width, height);
     } catch (NumberFormatException exception) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "Existing image metadata is invalid");
+      throw new FileException(FileErrorCode.UPLOAD_CONFLICT);
     }
   }
 
@@ -152,7 +150,7 @@ public class ImageCompletionService {
     try {
       return Long.parseLong(metadata.get("declared-size"));
     } catch (NumberFormatException exception) {
-      throw invalid("Missing signed image size");
+      throw invalid();
     }
   }
 
@@ -162,12 +160,11 @@ public class ImageCompletionService {
         key, baseUrl + "/" + key, "READY", "image/png", size, width, height);
   }
 
-  private static ResponseStatusException invalid(String message) {
-    return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, message);
+  private static FileException invalid() {
+    return new FileException(FileErrorCode.INVALID_IMAGE);
   }
 
-  private static ResponseStatusException unavailable() {
-    return new ResponseStatusException(
-        HttpStatus.SERVICE_UNAVAILABLE, "Image storage temporarily unavailable");
+  private static FileException unavailable() {
+    return new FileException(FileErrorCode.STORAGE_UNAVAILABLE);
   }
 }

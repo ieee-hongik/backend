@@ -5,8 +5,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import org.ieeehongik.backend.domain.file.exception.FileErrorCode;
+import org.ieeehongik.backend.domain.file.exception.FileException;
 
 final class ImageUploadMetadata {
   private ImageUploadMetadata() {}
@@ -17,7 +17,7 @@ final class ImageUploadMetadata {
 
   static String ownerHash(String userName) {
     if (userName == null || userName.isBlank()) {
-      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+      throw new FileException(FileErrorCode.AUTHENTICATION_REQUIRED);
     }
     try {
       return HexFormat.of()
@@ -31,8 +31,7 @@ final class ImageUploadMetadata {
 
   static void requireOwner(Map<String, String> metadata, String userName) {
     if (!ownerHash(userName).equals(metadata.get("upload-owner"))) {
-      throw new ResponseStatusException(
-          HttpStatus.FORBIDDEN, "Upload belongs to another user or has no ownership record");
+      throw new FileException(FileErrorCode.UPLOAD_FORBIDDEN);
     }
   }
 }

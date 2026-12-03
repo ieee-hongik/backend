@@ -27,7 +27,7 @@ IntelliJ의 Project SDK와 Gradle JVM을 JDK 21로 설정합니다.
 - Spring Boot 기본 테스트 환경
 
 기본 프로젝트 실행·테스트·빌드를 확인했습니다.
-이미지 업로드 URL 발급·완료 검증 API와 S3 연결을 구성했습니다. 인증·공통 응답 연동 및 파일 DB 기록은 후속 작업입니다.
+이미지 업로드 URL 발급·완료 검증 API와 S3 연결을 구성했습니다. 공통 응답·예외 처리를 연동했으며, 로그인 구현과 파일 DB 기록은 별도 기능에서 연결합니다.
 
 ## 실행
 
@@ -185,7 +185,7 @@ $env:S3_TEST_OBJECT_KEY = "images/test/local-upload.jpg"
 익명 HTTP 요청은 401입니다. Servlet Principal과 ADMIN/REPORTER 역할을 확인하며,
 일반 사용자 요청은 403입니다. 로그인 Principal은 변경되지 않는 계정 식별값이어야 합니다.
 클라이언트가 임의로 보낸 사용자 ID나 역할 헤더는 신뢰하지 않습니다.
-공통 응답/예외 처리 PR 병합 후 팀 규칙에 맞춰 통합해야 합니다.
+공통 ApiResponse(success/data/error)와 BusinessException/ErrorCode 규칙으로 연결했습니다.
 
 #### 1. 업로드 URL 요청
 
@@ -195,7 +195,7 @@ $env:S3_TEST_OBJECT_KEY = "images/test/local-upload.jpg"
 {"contentType":"image/jpeg","size":124500}
 ```
 
-응답: `objectKey`, `uploadUrl`, `method`(PUT), `requiredHeaders`, `expiresAt`.
+성공 응답의 data: `objectKey`, `uploadUrl`, `method`(PUT), `requiredHeaders`, `expiresAt`.
 서버가 UUID 기반 `images/pending/{uuid}.{jpg|png|webp}` 키를 만들고,
 로그인 사용자 식별값의 SHA-256 해시와 신고 크기를 서명된 S3 메타데이터에 묶습니다.
 기존에 발급된 메타데이터 없는 URL/수동 업로드 파일은 완료 처리할 수 없습니다.
@@ -215,7 +215,7 @@ FormData나 백엔드 Authorization 헤더는 S3에 전달하지 않습니다. U
 {"objectKey":"images/pending/서버가-발급한-UUID.jpg"}
 ```
 
-같은 로그인 사용자로 요청해야 합니다. 성공 응답 예시:
+같은 로그인 사용자로 요청해야 합니다. 성공 응답의 data 예시:
 
 ```json
 {
@@ -248,6 +248,7 @@ FormData나 백엔드 Authorization 헤더는 S3에 전달하지 않습니다. U
 pending 파일은 재시도와 동시 요청을 위해 즉시 삭제하지 않습니다.
 Presigned PUT은 만료 전 재사용 가능하지만 ready 키는 그 URL의 쓰기 대상이 아닙니다.
 
+응답은 공통 ApiResponse 형식이며 성공 데이터는 data 내부에 있습니다. 오류는 error.code와 고정 message로 반환합니다.
 주요 오류: 잘못된 키/입력 400, 미인증 401, 권한/소유자 불일치 403, 파일 없음 404,
 동시 변경 409, 실제 크기·포맷·디코딩 검증 실패 422, AWS 권한/통신 문제 503.
 GetObject만 허용하고 ListBucket이 없는 역할에서는 없는 객체에 S3가 403을 반환할 수 있으므로
@@ -326,3 +327,67 @@ CloudFront 캐시는 S3 정리 후에도 TTL 동안 작은 테스트 이미지 �
 일반 테스트 25건 통과, Spotless 및 diff 검사 통과. 실제 PUT에서 발견된 Content-Type의
 대소문자 중복 전송 문제도 수정하고 회귀 검사를 추가했습니다. 테스트가 생성한 pending/ready
 두 객체의 정리도 성공했습니다. EC2 컨테이너와 브라우저 CORS는 이 검증에 포함하지 않습니다.
+
+### 인증 연결 규약과 이번 구현 범위
+
+이번 기능의 범위는 S3 공통 업로드 기반입니다. 로그인·토큰 발급·세션 처리는 별도 기능입니다.
+인증 필터를 추가하기 전 익명 요청이 401인 것은 정상이며, 개발용 우회 로그인이나 사용자 ID 헤더는 제공하지 않습니다.
+인증 구현에서는 다음 Servlet 규약을 제공하면 됩니다.
+
+- request.getUserPrincipal().getName(): 변경되지 않는 계정 ID 문자열(이름·변경 가능한 이메일 사용 금지)
+- request.isUserInRole("ADMIN") 또는 request.isUserInRole("REPORTER"): 업로드 가능한 역할
+- 표준 Spring Security ROLE_ADMIN/ROLE_REPORTER와 SecurityContextHolderAwareRequestWrapper 연결을 계약 테스트로 검증했습니다.
+- Spring Security는 계약 테스트에만 의존성을 추가했습니다. 운영 인증 필터나 로그인 API는 이 변경에 포함하지 않습니다.
+- 인증 도입 시 SecurityFilterChain에서 cors 활성화와 preflight 허용을 연결해야 합니다.
+
+공통 응답 예시:
+
+```json
+{"success":true,"data":{"objectKey":"images/ready/UUID.png","imageUrl":"https://IMAGE_DOMAIN/images/ready/UUID.png","status":"READY","contentType":"image/png","size":100,"width":16,"height":12},"error":null}
+```
+
+### 개발 환경 CORS
+
+실제 확인된 프론트 CloudFront 주소는 https://dm3mb697l7lxs.cloudfront.net 입니다.
+개발 S3 업로드 CORS는 deploy/s3/images-cors.dev.json으로 관리합니다. 허용 Origin은
+localhost:5173, 127.0.0.1:5173 및 해당 프론트 CloudFront이며, PUT와 실제 서명 헤더 세 개만 허용합니다.
+
+```powershell
+aws s3api put-bucket-cors --bucket ieee-hongik-images-dev-d01 --cors-configuration file://deploy/s3/images-cors.dev.json --profile ieee-dev --region ap-northeast-2
+```
+
+백엔드 이미지 API의 CORS는 S3 CORS와 별도이며 아래 환경변수로 명시합니다.
+미설정이면 교차 출처 접근을 허용하지 않습니다. 경로나 끝의 / 없는 정확한 Origin만 입력하고,
+여러 주소는 쉼표로 구분합니다. 로컬 HTTP 또는 HTTPS만 지원하고 *는 거부합니다.
+
+```dotenv
+APP_IMAGE_CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,https://dm3mb697l7lxs.cloudfront.net
+```
+
+API는 POST/OPTIONS와 Authorization·Content-Type 헤더만 허용하며 쿠키 기반 cross-origin credentials는
+활성화하지 않습니다. 쿠키 인증을 선택하면 인증 구현 시 신뢰 Origin·CSRF 정책과 함께 조정해야 합니다.
+S3 통합 테스트는 실제 OPTIONS preflight의 허용 Origin·필수 헤더와 미허용 Origin의 차단도 검사합니다.
+이는 브라우저 CORS 응답 검증이며 아직 없는 로그인 화면까지의 브라우저 E2E 검증은 아닙니다.
+
+### 구현 기본 정책
+
+현재의 5MiB 입력·8192px·1600만 픽셀·10MiB PNG 출력 제한은 공통 업로드의 기본값입니다.
+서비스별 다른 정책이 필요하면 별도 변경으로 적용합니다. 로그인 구현, 파일 DB 연결,
+게시글의 파일 소유권 검증과 미사용 파일 보존·삭제 정책은 각 기능 연동 시 처리합니다.
+
+### EC2 컨테이너 Role 검증 기록 (2026-12-03)
+
+EC2 i-0753e06df7c912786에는 당시 배포된 백엔드 컨테이너나 이미지가 없었습니다.
+공식 public.ecr.aws/aws-cli/aws-cli:2.43.1 일회성 Docker 컨테이너에서, 자격증명 볼륨이나
+고정 키 없이 기본 인증 탐색으로 IEEE-ec2-role을 사용한 것을 확인했습니다.
+해당 컨테이너에서 기존 테스트 이미지 HeadObject와 별도 검증 객체 PutObject가 성공했습니다.
+검증 객체는 로컬 작업 계정에서 probe-id를 확인한 뒤 정리하고 진단 컨테이너·이미지도 정리했습니다.
+앱 배포, 운영 환경변수 변경, 서버·서비스 재시작은 수행하지 않았습니다.
+
+이 결과는 Docker의 EC2 Role 접근과 S3 읽기·쓰기 권한 검증입니다.
+현재 PR의 Java 앱을 EC2에 배포해 검증한 결과와는 구분합니다. 실제 배포 시에는
+APP_S3_ENABLED와 버킷·CloudFront·Origin 환경변수를 설정하고 AWS_PROFILE·고정 키는 전달하지 않습니다.
+
+최종 검증 기록 (2026-12-03): 일반 테스트 41 건, 실제 AWS 업로드 통합 테스트 1건, 빌드·Spotless 통과.
+S3 CORS의 허용 Origin·필수 헤더 및 미허용 Origin 차단, 업로드·완료·CloudFront 조회와 정리를 재검증했습니다.
+공통 응답·도메인 오류 코드, Spring Security 역할 연결 규약, 백엔드 CORS 설정도 테스트로 확인했습니다.
