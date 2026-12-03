@@ -2,17 +2,12 @@ package org.ieeehongik.backend;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest(properties = {
-		"spring.datasource.url=jdbc:h2:mem:backend_smoke_test;MODE=MySQL",
-		"spring.datasource.username=sa",
-		"spring.datasource.password=",
-		"spring.sql.init.mode=always"
-})
+@SpringBootTest
+@ActiveProfiles("test")
 class BackendApplicationTests {
 
-	@Test
-	void contextLoads() {
-	}
-
+  @Test
+  void contextLoads() {}
 }

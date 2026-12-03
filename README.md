@@ -33,7 +33,7 @@ IntelliJ의 Project SDK와 Gradle JVM을 JDK 21로 설정합니다.
 
 저장소 루트에서 실행합니다.
 
-서버 실행에는 MySQL 데이터베이스가 필요합니다. 실행하는 셸에 `SPRING_DATASOURCE_URL`(예: `jdbc:mysql://localhost:3306/ieee_backend`), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`를 설정합니다. 빈 로컬 개발 DB에서는 `SPRING_SQL_INIT_MODE=always`를 설정하면 시작할 때 `src/main/resources/schema.sql`로 실패 기록 테이블을 생성합니다. 운영 DB에 대해서는 배포 담당자가 스키마를 적용합니다.
+기본 `development` 프로필에서는 DB 없이 서버를 실행할 수 있습니다. 실패 기록을 로컬 MySQL에서 확인하려면 `SPRING_PROFILES_ACTIVE=prod`와 `DB_URL`(예: `jdbc:mysql://localhost:3306/ieee_backend`), `DB_USERNAME`, `DB_PASSWORD`를 설정합니다. 빈 로컬 DB에서 `SPRING_SQL_INIT_MODE=always`를 설정하면 시작할 때 `src/main/resources/schema.sql`로 실패 기록 테이블을 생성합니다. 운영 프로필은 기본적으로 스키마를 자동 초기화하지 않습니다.
 
 Windows PowerShell:
 
@@ -73,7 +73,7 @@ build는 기본 테스트를 포함합니다.
 .\gradlew.bat test
 ```
 
-자동 작업 실패 기록 테스트는 임베디드 H2를 사용합니다. MySQL 서버 없이 실행할 수 있습니다.
+기본 앱 시작 테스트는 `test` 프로필에서 DB 없이 실행합니다. 자동 작업 실패 기록 테스트는 별도 `job-failure-test` 프로필에서 임베디드 H2 및 실패 기록 스키마를 사용합니다.
 
 ## 자동 작업에서 실패 기록 남기기
 
