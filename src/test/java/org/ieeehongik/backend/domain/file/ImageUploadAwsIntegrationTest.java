@@ -126,6 +126,23 @@ class ImageUploadAwsIntegrationTest {
               HttpResponse.BodyHandlers.discarding());
       assertEquals(
           403, deniedPreflight.statusCode(), "S3 must reject an unconfigured frontend origin");
+      // The client supplies the actual body length automatically, as browser Fetch does.
+      // Neither a smaller body nor a body exceeding the 5 MiB limit may use this signature.
+      for (int length : new int[] {image.length - 1, 5 * 1024 * 1024 + 1}) {
+        var mismatched =
+            HttpRequest.newBuilder(URI.create(issued.uploadUrl())).timeout(Duration.ofSeconds(30));
+        issued
+            .requiredHeaders()
+            .forEach((name, values) -> values.forEach(value -> mismatched.header(name, value)));
+        var rejected =
+            http.send(
+                mismatched.PUT(HttpRequest.BodyPublishers.ofByteArray(new byte[length])).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(403, rejected.statusCode(), "A mismatched body length must fail during PUT");
+        assertEquals("SignatureDoesNotMatch", errorCode(rejected.body()));
+        var missing = assertThrows(S3Exception.class, () -> head(issued.objectKey()));
+        assertEquals(404, missing.statusCode(), "A rejected PUT must not create a pending object");
+      }
       var upload =
           HttpRequest.newBuilder(URI.create(issued.uploadUrl())).timeout(Duration.ofSeconds(30));
       issued

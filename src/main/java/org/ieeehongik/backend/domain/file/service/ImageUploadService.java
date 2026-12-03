@@ -45,6 +45,7 @@ public class ImageUploadService {
             .bucket(properties.bucket())
             .key(objectKey)
             .contentType(request.contentType())
+            .contentLength(request.size())
             .metadata(ImageUploadMetadata.pending(userName, request.size()))
             .build();
     try {
@@ -59,7 +60,7 @@ public class ImageUploadService {
           .signedHeaders()
           .forEach(
               (name, values) -> {
-                if (!name.equalsIgnoreCase("host")) {
+                if (!name.equalsIgnoreCase("host") && !name.equalsIgnoreCase("content-length")) {
                   headers.put(
                       name.equalsIgnoreCase("content-type") ? "Content-Type" : name,
                       List.copyOf(values));

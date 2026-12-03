@@ -50,6 +50,14 @@ class ImageUploadTest {
               .count());
       assertTrue(first.uploadUrl().contains("X-Amz-Expires=300"));
       assertTrue(first.uploadUrl().contains("content-type"));
+      String decodedUrl =
+          java.net.URLDecoder.decode(first.uploadUrl(), java.nio.charset.StandardCharsets.UTF_8);
+      assertTrue(decodedUrl.contains("X-Amz-SignedHeaders=content-length;"));
+      assertTrue(
+          first.requiredHeaders().keySet().stream()
+              .noneMatch(
+                  name ->
+                      name.equalsIgnoreCase("host") || name.equalsIgnoreCase("content-length")));
       assertTrue(first.requiredHeaders().containsKey("x-amz-meta-upload-owner"));
       assertEquals("100", first.requiredHeaders().get("x-amz-meta-declared-size").getFirst());
       assertNotEquals("admin", first.requiredHeaders().get("x-amz-meta-upload-owner").getFirst());

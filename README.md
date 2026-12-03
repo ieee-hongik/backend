@@ -242,6 +242,8 @@ Run → Edit Configurations → Environment variables에 같은 값을 등록합
 #### ② S3로 파일 전송
 
 반환된 `uploadUrl`로 원본 파일을 PUT하고, **모든 `requiredHeaders`를 그대로** 전달합니다.
+
+신고한 `size`는 `Content-Length` 서명에 포함됩니다. 실제 파일 크기가 다르면 PUT 단계에서 거절됩니다. `Content-Length`와 `Host`는 브라우저가 자동으로 설정하므로 `requiredHeaders`에 포함하지 않으며, 프론트에서 직접 설정하지 않습니다.
 파일은 FormData가 아닌 바이너리 본문으로 전송합니다.
 S3 요청에는 백엔드의 Authorization 헤더나 쿠키를 붙이지 않습니다.
 
