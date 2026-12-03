@@ -1,0 +1,19 @@
+{
+  "CORSRules": [
+    {
+      "ID": "IEEEImageUploadDevelopment",
+      "AllowedOrigins": [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://dm3mb697l7lxs.cloudfront.net"
+      ],
+      "AllowedMethods": ["PUT"],
+      "AllowedHeaders": [
+        "content-type",
+        "x-amz-meta-upload-owner",
+        "x-amz-meta-declared-size"
+      ],
+      "MaxAgeSeconds": 3600
+    }
+  ]
+}
