@@ -3,6 +3,7 @@ package org.ieeehongik.backend.member.repository;
 import static org.junit.jupiter.api.Assertions.*;
 
 import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
 import org.ieeehongik.backend.account.domain.Account;
 import org.ieeehongik.backend.member.domain.MembershipStatus;
 import org.ieeehongik.backend.member.domain.Semester;
@@ -133,6 +134,60 @@ class SemesterMembershipRepositoryTest {
     assertFalse(result);
   }
 
+  @Test
+  @DisplayName("MR-06: 학회원 자격 해제 및 재승인 시 생성 시각은 유지되고 수정 시각은 갱신된다")
+  void membershipStatusChangesUpdateTimestamp() {
+    // Step 1: 최초 학회원 자격 생성
+    Account account = persistAccount("20260007");
+    Semester semester = persistSemester(2026, SemesterTerm.FIRST);
+
+    SemesterMembership membership = new SemesterMembership(account, semester);
+    entityManager.persist(membership);
+    Long membershipId = membership.getId();
+    assertNotNull(membershipId);
+    flushAndClear();
+
+    SemesterMembership created = findMembership(membershipId);
+    assertEquals(MembershipStatus.APPROVED, created.getStatus());
+    assertNotNull(created.getCreatedAt());
+    assertNotNull(created.getUpdatedAt());
+
+    LocalDateTime initialCreatedAt = created.getCreatedAt();
+    LocalDateTime beforeRevokeBaseline = created.getUpdatedAt().minusSeconds(20);
+    setUpdatedAt(membershipId, beforeRevokeBaseline);
+
+    // Step 2: 기존 학회원 자격 해제
+    SemesterMembership beforeRevoke = findMembership(membershipId);
+    LocalDateTime updatedAtBeforeRevoke = beforeRevoke.getUpdatedAt();
+    assertEquals(beforeRevokeBaseline, updatedAtBeforeRevoke);
+
+    beforeRevoke.revoke();
+    flushAndClear();
+
+    SemesterMembership revoked = findMembership(membershipId);
+    assertEquals(MembershipStatus.REVOKED, revoked.getStatus());
+    assertEquals(initialCreatedAt, revoked.getCreatedAt());
+    assertNotNull(revoked.getUpdatedAt());
+    assertTrue(revoked.getUpdatedAt().isAfter(updatedAtBeforeRevoke));
+
+    LocalDateTime beforeReapproveBaseline = revoked.getUpdatedAt().minusSeconds(10);
+    setUpdatedAt(membershipId, beforeReapproveBaseline);
+
+    // Step 3: 기존 학회원 자격 재승인
+    SemesterMembership beforeReapprove = findMembership(membershipId);
+    LocalDateTime updatedAtBeforeReapprove = beforeReapprove.getUpdatedAt();
+    assertEquals(beforeReapproveBaseline, updatedAtBeforeReapprove);
+
+    beforeReapprove.approve();
+    flushAndClear();
+
+    SemesterMembership reapproved = findMembership(membershipId);
+    assertEquals(MembershipStatus.APPROVED, reapproved.getStatus());
+    assertEquals(initialCreatedAt, reapproved.getCreatedAt());
+    assertNotNull(reapproved.getUpdatedAt());
+    assertTrue(reapproved.getUpdatedAt().isAfter(updatedAtBeforeReapprove));
+  }
+
   private Account persistAccount(String studentNumber) {
     Account account =
         new Account("테스트회원", studentNumber, studentNumber + "@example.com", "test-password-hash");
@@ -145,6 +200,24 @@ class SemesterMembershipRepositoryTest {
     Semester semester = new Semester(year, term);
     entityManager.persist(semester);
     return semester;
+  }
+
+  private SemesterMembership findMembership(Long membershipId) {
+    return repository.findById(membershipId).orElseThrow();
+  }
+
+  private void setUpdatedAt(Long membershipId, LocalDateTime updatedAt) {
+    entityManager
+        .createQuery(
+            """
+                UPDATE SemesterMembership m
+                SET m.updatedAt = :updatedAt
+                WHERE m.id = :id
+                """)
+        .setParameter("updatedAt", updatedAt)
+        .setParameter("id", membershipId)
+        .executeUpdate();
+    entityManager.clear();
   }
 
   private void flushAndClear() {
