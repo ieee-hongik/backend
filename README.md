@@ -24,6 +24,7 @@ IntelliJ의 Project SDK와 Gradle JVM을 JDK 21로 설정합니다.
 
 - Spring Web MVC
 - Validation
+- 자동 작업 실패 기록용 JDBC 저장 계층과 MySQL 드라이버
 - Spring Boot 기본 테스트 환경
 
 기본 프로젝트 실행·테스트·빌드를 확인했습니다.
@@ -34,6 +35,10 @@ IntelliJ의 Project SDK와 Gradle JVM을 JDK 21로 설정합니다.
 ## 실행
 
 저장소 루트에서 실행합니다.
+
+기본 `development` 프로필은 로컬 MySQL을 사용합니다. `.env.dev.example`을 `.env.dev`로 복사해 비밀번호를 변경하고 `docker compose --env-file .env.dev -f compose.dev.yaml up -d`로 DB를 시작합니다. Spring 실행 환경에도 같은 `DB_USERNAME`, `DB_PASSWORD`와 필요한 경우 `DB_PORT`를 등록합니다. Compose의 `--env-file`은 IntelliJ나 호스트에서 실행하는 Spring 프로세스에 환경변수를 자동 전달하지 않습니다.
+
+자동 작업 실패 기록은 현재 `development`·`test` 프로필에서 비활성화되어 있습니다. 해당 기능의 로컬 검증은 별도 `prod` 프로필과 로컬 DB의 `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`를 사용하며, 빈 로컬 DB에서만 `SPRING_SQL_INIT_MODE=always`로 실패 기록 테이블을 초기화합니다. 운영 DB에서는 자동 초기화를 활성화하지 않습니다.
 
 Windows PowerShell:
 
@@ -72,6 +77,27 @@ build는 기본 테스트를 포함합니다.
 ```powershell
 .\gradlew.bat test
 ```
+
+기본 앱 시작 테스트는 `test` 프로필에서 DB 없이 실행합니다. 자동 작업 실패 기록 테스트는 별도 `job-failure-test` 프로필에서 임베디드 H2 및 실패 기록 스키마를 사용합니다.
+
+## 자동 작업에서 실패 기록 남기기
+
+자동 작업 클래스에 `AutomaticJobFailureRecorder`를 주입합니다. 아래 예시는 호출 방식이며 `jobType`과 대상 종류는 업무 코드에서 정한 고정 식별자입니다. 식별자는 영문 대문자로 시작하고 영문 대문자·숫자·밑줄을 최대 80자까지 쓸 수 있습니다. 개별 대상이 없는 작업은 두 번째 인자로 `null`을 전달합니다.
+
+```java
+try {
+    worker.process(targetId);
+} catch (RuntimeException failure) {
+    failureRecorder.recordFailure(jobType, new AutomaticJobFailureRecorder.Target(targetType, targetId), failure);
+    throw failure;
+}
+```
+
+위 코드는 스케줄러에서 실제 업무를 수행하는 트랜잭션 메서드를 호출하는 경계에 둡니다. 업무가 실패한 뒤 원래 예외를 다시 던져 스케줄러가 실패를 알 수 있게 합니다. 여러 대상을 처리할 때 중단·계속 여부는 각 업무에서 결정합니다.
+
+`AutomaticJobFailureRecorder`는 `REQUIRES_NEW`로 실패 기록 저장을 별도 트랜잭션에서 처리합니다. 호출 시점에 업무 트랜잭션이 열려 있어도 별도 커밋하므로 업무 롤백과 독립적입니다. 가능하면 업무 트랜잭션을 종료한 뒤 호출하면 동시에 필요한 DB 연결 수를 줄일 수 있습니다.
+
+테이블에는 작업과 대상 식별자, UTC 실패 시각, 예외 클래스, 고정 오류 안내를 저장합니다. 실패 기록 ID는 서버 로그 검색에도 사용합니다. 원본 예외 메시지·스택 트레이스는 이 기능이 저장하거나 로그에 추가하지 않습니다. 기록 저장이 실패하면 DB에 행을 남기지 못할 수 있으며, 로그에 실패 ID·검증된 작업 종류·예외 클래스를 남깁니다. 호출자는 원래 업무 오류를 다시 던질 수 있습니다.
 
 ## 브랜치 규칙
 
@@ -130,7 +156,7 @@ build는 기본 테스트를 포함합니다.
 ## 추후 구성
 
 - 기능명세·ERD에 따른 도메인별 레이어드 구조
-- MySQL 연결 및 영속성 계층
+- 도메인별 MySQL 테이블 및 영속성 계층 확장
 - 메일·Excel·PDF 관련 설정
 
 AWS·도메인·HTTPS·배포 파이프라인은 배포 담당자와 별도로 진행합니다.
