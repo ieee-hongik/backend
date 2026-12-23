@@ -3,3 +3,13 @@ spring:
     name: backend
   profiles:
     default: development
+  flyway:
+    enabled: false
+    clean-disabled: true
+    out-of-order: false
+    baseline-on-migrate: false
+    placeholder-replacement: false
+    validate-on-migrate: true
+  sql:
+    init:
+      mode: never
